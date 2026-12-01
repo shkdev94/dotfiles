@@ -97,22 +97,12 @@
           {
             "type": "command",
             "command": "node \"$HOME/.claude/hooks/report-gate.mjs\"",
-            "timeout": 300
+            "timeout": 10
           }
         ]
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$HOME/.claude/hooks/record-edit.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
       {
         "matcher": "Agent",
         "hooks": [
@@ -162,8 +152,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.claude/hooks/check-on-stop.mjs\"",
-            "timeout": 300
+            "command": "node \"$HOME/.claude/hooks/notice-on-stop.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -174,7 +164,7 @@
           {
             "type": "command",
             "command": "node \"$HOME/.claude/hooks/report-gate.mjs\"",
-            "timeout": 300
+            "timeout": 10
           }
         ]
       }

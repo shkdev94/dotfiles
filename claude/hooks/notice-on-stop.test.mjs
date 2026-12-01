@@ -1,20 +1,20 @@
-// Run with: node --test claude/hooks/check-on-stop.test.mjs
+// Run with: node --test claude/hooks/notice-on-stop.test.mjs
 // Stop delivers the waiting [report-gate] notices to the main conversation.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { evaluate, withNotices } from "./check-on-stop.mjs";
+import { evaluate } from "./notice-on-stop.mjs";
 import { archiveInvalidReport, takeNotices } from "./delegation-state.mjs";
 
-describe("check-on-stop notices", () => {
+describe("notice-on-stop", () => {
   let stateDir;
   let cwd;
 
   beforeEach(() => {
-    stateDir = mkdtempSync(join(tmpdir(), "check-on-stop-state-"));
-    cwd = mkdtempSync(join(tmpdir(), "check-on-stop-cwd-"));
+    stateDir = mkdtempSync(join(tmpdir(), "notice-on-stop-state-"));
+    cwd = mkdtempSync(join(tmpdir(), "notice-on-stop-cwd-"));
   });
 
   afterEach(() => {
@@ -58,7 +58,7 @@ describe("check-on-stop notices", () => {
       assert.match(result.hookSpecificOutput.additionalContext, /\[report-gate\]/);
     });
 
-    it("is null without notices and without check results", async () => {
+    it("is null without notices", async () => {
       assert.equal(await evaluate(stopInput(), { stateDir }), null);
     });
 
@@ -78,33 +78,14 @@ describe("check-on-stop notices", () => {
 
       assert.deepEqual(takeNotices(stopInput(), stateDir), []);
     });
-  });
 
-  describe("withNotices", () => {
-    const notices = ["[report-gate] a", "[report-gate] b"];
+    it("is null for an event other than Stop and leaves the notices waiting", async () => {
+      queueNotice();
 
-    it("returns the output as it is without notices", () => {
-      const output = { decision: "block", reason: "r" };
-      assert.equal(withNotices(output, []), output);
-      assert.equal(withNotices(null, []), null);
-    });
+      const result = await evaluate(stopInput({ hook_event_name: "SubagentStop" }), { stateDir });
 
-    it("makes an additionalContext output from null", () => {
-      assert.deepEqual(withNotices(null, notices), {
-        hookSpecificOutput: { hookEventName: "Stop", additionalContext: "[report-gate] a\n[report-gate] b" },
-      });
-    });
-
-    it("appends to an additionalContext after a blank line", () => {
-      const output = { hookSpecificOutput: { hookEventName: "Stop", additionalContext: "문맥" } };
-      assert.equal(withNotices(output, notices).hookSpecificOutput.additionalContext, "문맥\n\n[report-gate] a\n[report-gate] b");
-    });
-
-    it("appends to a block reason after a blank line", () => {
-      assert.deepEqual(withNotices({ decision: "block", reason: "사유" }, notices), {
-        decision: "block",
-        reason: "사유\n\n[report-gate] a\n[report-gate] b",
-      });
+      assert.equal(result, null);
+      assert.equal(takeNotices(stopInput(), stateDir).length, 1);
     });
   });
 });

@@ -1,12 +1,11 @@
 // Run with: node --test claude/hooks/report-gate.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { evaluate as check } from "./check-on-stop.mjs";
 import {
   MAX_REPORT_REJECTS,
   nextAttempt,
@@ -18,37 +17,11 @@ import {
   statePath,
   takeNotices,
 } from "./delegation-state.mjs";
-import { appendJsonl, statePaths } from "./project-tools.mjs";
-import { evaluate as record } from "./record-edit.mjs";
+import { appendJsonl } from "./project-tools.mjs";
 import { evaluate as gate } from "./report-gate.mjs";
 
 const HANDBACK_DENY_LIMIT =
   "반려 한도를 넘었다. 보고는 전달되지 않고 원문과 사유는 메인에 따로 전달된다. 더 고치거나 다시 제출하지 말고 종료하라";
-
-function writeProjectFile(root, relativePath, content = "") {
-  const path = join(root, relativePath);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content);
-  return path;
-}
-
-function fakeScript(root, name, body) {
-  chmodSync(writeProjectFile(root, `node_modules/.bin/${name}`, `#!/bin/sh\n${body}\n`), 0o755);
-}
-
-// A tsc that prints `output` and exits with `exit`; every run is appended to `log` when one is given.
-function fakeTsc(root, { exit = 2, output = "src/a.ts(3,5): error TS2322: bad", log = null } = {}) {
-  const logLine = log === null ? "" : `echo run >> "${log}"\n`;
-  fakeScript(root, "tsc", `${logLine}cat <<'FAKE_EOF'\n${output}\nFAKE_EOF\nexit ${exit}`);
-}
-
-const editInput = (file, extra = {}) => ({
-  session_id: "s1",
-  hook_event_name: "PostToolUse",
-  tool_name: "Edit",
-  tool_input: { file_path: file },
-  ...extra,
-});
 
 const WORKER_REPORT = {
   agent: "worker",
@@ -111,22 +84,8 @@ describe("report-gate", () => {
     ...extra,
   });
 
-  // A project whose tsc fails, with one edited file of `agent`. Returns the tsc run log.
-  function setupFailingTsc(agent = WORKER) {
-    writeProjectFile(root, "tsconfig.json", "{}");
-    writeProjectFile(root, "package.json", JSON.stringify({ devDependencies: { typescript: "1.0.0" } }));
-    const log = join(stateDir, "tsc.log");
-    fakeTsc(root, { log });
-    record(editInput(writeProjectFile(root, "src/a.ts", "x"), agent), { stateDir });
-    return log;
-  }
-
-  const tscRuns = (log) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0);
-
   describe("SubagentStop of the four agents (the report is last_assistant_message)", () => {
-    it("blocks a report that is not JSON without running any check, and does not record the stop", async () => {
-      const log = setupFailingTsc();
-
+    it("blocks a report that is not JSON and does not record the stop", async () => {
       const result = await gate(subagentStop(WORKER, "NODE n1: done"), { stateDir });
 
       assert.equal(result.decision, "block");
@@ -136,7 +95,6 @@ describe("report-gate", () => {
       assert.ok(result.reason.includes("형식 정의: ~/.claude/agents/worker.md의 보고 방식 절"));
       assert.ok(result.reason.includes(rejectNotice(1, "stop")));
       assert.ok(result.reason.endsWith("고친 뒤 다시 보고하라"));
-      assert.equal(tscRuns(log), 0);
       assert.equal(recordsOf("stop").length, 0);
       const [reject] = recordsOf("reject");
       assert.deepEqual({ source: reject.source, n: reject.n, agentId: reject.agentId }, { source: "stop", n: 1, agentId: "agent-w1" });
@@ -153,28 +111,10 @@ describe("report-gate", () => {
       assert.ok(result.reason.includes("형식 정의: ~/.claude/agents/planner.md의 출력 형식 절"));
     });
 
-    it("runs the checks once the format is valid and blocks on their result without the kind limit text", async () => {
-      const log = setupFailingTsc();
-
-      const result = await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir });
-
-      assert.equal(result.decision, "block");
-      assert.ok(result.reason.startsWith("[타입 검사]"));
-      assert.ok(result.reason.includes("TS2322"));
-      assert.ok(result.reason.includes("이번 변경으로 생긴 오류는 고친다."));
-      assert.ok(!result.reason.includes("보고 전에"));
-      assert.ok(result.reason.includes(rejectNotice(1, "stop")));
-      assert.equal(tscRuns(log), 1);
-      assert.equal(existsSync(statePaths(subagentStop(WORKER), stateDir).typecheckBlocksPath), false);
-      assert.equal(recordsOf("stop").length, 0);
-    });
-
-    it("counts the rejects of one agent across format and check failures", async () => {
-      setupFailingTsc();
-
+    it("counts the rejects of one agent across format failures", async () => {
       const first = await gate(subagentStop(WORKER, "not json"), { stateDir });
-      const second = await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir });
-      const third = await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir });
+      const second = await gate(subagentStop(WORKER, { agent: "worker", plan: null }), { stateDir });
+      const third = await gate(subagentStop(WORKER, "NODE n1: done"), { stateDir });
 
       assert.ok(first.reason.includes(rejectNotice(1, "stop")));
       assert.ok(second.reason.includes(rejectNotice(2, "stop")));
@@ -183,20 +123,14 @@ describe("report-gate", () => {
       assert.equal(nextAttempt({ session_id: "s1" }, "agent-w1", stateDir), 4);
     });
 
-    it("allows a valid report whose checks pass, records the worker stop and clears the edited files", async () => {
-      writeProjectFile(root, "tsconfig.json", "{}");
-      writeProjectFile(root, "package.json", JSON.stringify({ devDependencies: { typescript: "1.0.0" } }));
-      fakeTsc(root, { exit: 0, output: "" });
-      record(editInput(writeProjectFile(root, "src/a.ts", "x"), WORKER), { stateDir });
-
+    it("allows a valid worker report and records the worker stop", async () => {
       assert.equal(await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir }), null);
 
       assert.deepEqual(recordsOf("stop").map((entry) => entry.agentId), ["agent-w1"]);
       assert.equal(recordsOf("reject").length, 0);
-      assert.equal(existsSync(statePaths(subagentStop(WORKER), stateDir).filesPath), false);
     });
 
-    it("allows a valid report of an agent that edited nothing", async () => {
+    it("allows a valid researcher report", async () => {
       const researcher = { agent: "researcher", plan: null, id: "q1", summary: "s", evidence: [{ claim: "c", status: "confirmed", source: "a.ts:1" }], unverified: [] };
       assert.equal(await gate(subagentStop({ agent_id: "agent-x", agent_type: "researcher" }, researcher), { stateDir }), null);
     });
@@ -240,20 +174,6 @@ describe("report-gate", () => {
       assert.ok(notices[0].includes("NODE n1: done"));
     });
 
-    it("sends the fourth report that fails a check through as invalid too", async () => {
-      const log = setupFailingTsc();
-      for (let attempt = 1; attempt <= MAX_REPORT_REJECTS; attempt += 1) {
-        assert.equal((await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir })).decision, "block");
-      }
-
-      assert.equal(await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir }), null);
-
-      assert.equal(tscRuns(log), 4);
-      const [invalid] = recordsOf("invalid");
-      assert.deepEqual(invalid.reasons, ["[타입 검사]"]);
-      assert.equal(recordsOf("stop").length, 1);
-    });
-
     it("records the verdict of a valid reviewer report and counts an invalid one as fail", async () => {
       assert.equal(await gate(subagentStop(REVIEWER, reviewerReport()), { stateDir }), null);
       const [verdict] = recordsOf("verdict");
@@ -275,39 +195,31 @@ describe("report-gate", () => {
     });
 
     it("does not check an agent that went through SubagentHandback since its last start, but records the stop", async () => {
-      const log = setupFailingTsc();
       recordStart({ session_id: "s1", ...WORKER }, stateDir);
       recordDelivered({ session_id: "s1", ...WORKER }, stateDir);
 
       assert.equal(await gate(subagentStop(WORKER, "NODE n1: done"), { stateDir }), null);
 
-      assert.equal(tscRuns(log), 0);
       assert.equal(recordsOf("stop").length, 1);
       assert.equal(recordsOf("reject").length, 0);
     });
 
     it("treats a refused SubagentHandback as a trace too, and a later start as a fresh run", async () => {
-      const log = setupFailingTsc();
       assert.equal((await gate(handback(WORKER, "not json"), { stateDir })).hookSpecificOutput.permissionDecision, "deny");
 
       assert.equal(await gate(subagentStop(WORKER, "NODE n1: done"), { stateDir }), null);
       assert.equal(recordsOf("stop").length, 1);
-      assert.equal(tscRuns(log), 0);
 
       recordStart({ session_id: "s1", ...WORKER }, stateDir);
-      const result = await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir });
+      const result = await gate(subagentStop(WORKER, "NODE n1: done"), { stateDir });
       assert.equal(result.decision, "block");
-      assert.equal(tscRuns(log), 1);
       assert.equal(recordsOf("stop").length, 1);
     });
 
     it("only records the stop when there is no final message", async () => {
-      const log = setupFailingTsc();
-
       assert.equal(await gate(subagentStop(WORKER), { stateDir }), null);
       assert.equal(await gate(subagentStop(WORKER, undefined, { last_assistant_message: 12 }), { stateDir }), null);
 
-      assert.equal(tscRuns(log), 0);
       assert.equal(recordsOf("stop").length, 2);
     });
   });
@@ -415,9 +327,7 @@ describe("report-gate", () => {
   });
 
   describe("PreToolUse on SubagentHandback of the four agents", () => {
-    it("denies a report that is not valid without running any check", async () => {
-      const log = setupFailingTsc();
-
+    it("denies a report that is not valid", async () => {
       const result = await gate(handback(WORKER, "NODE n1: done"), { stateDir });
 
       assert.deepEqual(Object.keys(result), ["hookSpecificOutput"]);
@@ -428,40 +338,11 @@ describe("report-gate", () => {
       assert.ok(reason.includes("형식 정의: ~/.claude/agents/worker.md의 보고 방식 절"));
       assert.ok(reason.includes(rejectNotice(1, "handback")));
       assert.ok(reason.endsWith("고친 뒤 SubagentHandback을 다시 호출하라"));
-      assert.equal(tscRuns(log), 0);
       const [reject] = recordsOf("reject");
       assert.deepEqual({ source: reject.source, n: reject.n, toolUseId: reject.toolUseId }, { source: "handback", n: 1, toolUseId: "tu-1" });
     });
 
-    it("denies a valid report whose checks fail, with the before-report wording", async () => {
-      const log = setupFailingTsc();
-
-      const result = await gate(handback(WORKER, WORKER_REPORT), { stateDir });
-
-      const reason = result.hookSpecificOutput.permissionDecisionReason;
-      assert.ok(reason.startsWith("[타입 검사]"));
-      assert.ok(reason.includes("보고 전에 이번 변경으로 생긴 오류는 고친다."));
-      assert.ok(reason.includes(rejectNotice(1, "handback")));
-      assert.equal(tscRuns(log), 1);
-    });
-
-    it("denies a text-only notice once with the notice and the retry request, then lets the report through", async () => {
-      writeProjectFile(root, "tsconfig.json", "{}");
-      writeProjectFile(root, "package.json", JSON.stringify({ devDependencies: { typescript: "1.0.0" } }));
-      fakeScript(root, "tsc", "sleep 5");
-      record(editInput(writeProjectFile(root, "src/a.ts", "x"), WORKER), { stateDir });
-      const options = { stateDir, timeouts: { tsc: 1000 } };
-
-      const first = await gate(handback(WORKER, WORKER_REPORT), options);
-
-      const reason = first.hookSpecificOutput.permissionDecisionReason;
-      assert.ok(reason.includes("[검증하지 못한 항목]"));
-      assert.ok(reason.includes("- tsc가 1초 안에 끝나지 않아 검증하지 못했다."));
-      assert.ok(reason.includes(rejectNotice(1, "handback")));
-      assert.equal(await gate(handback(WORKER, WORKER_REPORT), options), null);
-    });
-
-    it("allows a valid report whose checks pass", async () => {
+    it("allows a valid report", async () => {
       assert.equal(await gate(handback(WORKER, WORKER_REPORT), { stateDir }), null);
       assert.equal(recordsOf("reject").length, 0);
       assert.equal(recordsOf("delivered").length, 0);
@@ -515,7 +396,6 @@ describe("report-gate", () => {
     });
 
     it("does nothing for other tools", async () => {
-      setupFailingTsc();
       assert.equal(await gate(handback(WORKER, "x", { tool_name: "Bash" }), { stateDir }), null);
       assert.equal(await gate(handback(WORKER, "x", { tool_name: "Read" }), { stateDir }), null);
       assert.equal(recordsOf("reject").length, 0);
@@ -548,40 +428,16 @@ describe("report-gate", () => {
       );
     });
 
-    it("does not check the files at the later SubagentStop of an agent whose report was delivered", async () => {
-      await gate(delivered(WORKER, WORKER_REPORT), { stateDir });
-      const log = setupFailingTsc();
-
-      assert.equal(await gate(subagentStop(WORKER, WORKER_REPORT), { stateDir }), null);
-
-      assert.equal(tscRuns(log), 0);
-      assert.equal(recordsOf("stop").length, 1);
-    });
   });
 
-  describe("other agents and the main conversation", () => {
-    it("keeps the check-on-stop output for another agent without checking the report format", async () => {
-      setupFailingTsc({ agent_id: "agent-g1", agent_type: "general-purpose" });
-      const agent = { agent_id: "agent-g1", agent_type: "general-purpose" };
+  describe("agents outside the four", () => {
+    it("prints nothing and records nothing at SubagentHandback and SubagentStop", async () => {
+      for (const agent of [{ agent_id: "agent-g1", agent_type: "general-purpose" }, { agent_id: "agent-e1", agent_type: "Explore" }]) {
+        assert.equal(await gate(handback(agent, "free text"), { stateDir }), null);
+        assert.equal(await gate(subagentStop(agent, "free text"), { stateDir }), null);
+      }
 
-      const stop = await gate(subagentStop(agent, "free text"), { stateDir });
-      assert.equal(stop.decision, "block");
-      assert.ok(stop.reason.startsWith("[타입 검사]"));
-      assert.ok(!stop.reason.includes("보고 반려"));
-      assert.equal(recordsOf("reject").length, 0);
-    });
-
-    it("lets another agent report anything when it edited nothing", async () => {
-      const agent = { agent_id: "agent-g1", agent_type: "Explore" };
-      assert.equal(await gate(handback(agent, "free text"), { stateDir }), null);
-      assert.equal(await gate(subagentStop(agent, "free text"), { stateDir }), null);
-    });
-
-    it("leaves SubagentStop and SubagentHandback to the gate in check-on-stop", async () => {
-      setupFailingTsc();
-      assert.equal(await check(subagentStop(WORKER, WORKER_REPORT), { stateDir }), null);
-      assert.equal(await check(handback(WORKER, WORKER_REPORT), { stateDir }), null);
-      assert.equal(await check({ session_id: "s1", hook_event_name: "SubagentStop", cwd: root }, { stateDir }), null);
+      assert.deepEqual(readRecords({ session_id: "s1" }, stateDir), []);
     });
   });
 

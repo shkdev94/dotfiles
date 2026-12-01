@@ -18,7 +18,7 @@
 //   judges reports. report-gate.mjs writes the stop, delivered and verdict records of those events; the
 //   checks here join all records when they run, so the order the events arrive in does not matter. The
 //   notices of an invalid report reach the main conversation through this hook's PostToolUse(Agent) output
-//   (above) and through the main Stop of check-on-stop.mjs.
+//   (above) and through the main Stop of notice-on-stop.mjs.
 //
 // Which request an edit belongs to: the launch its agent_id was bound to (background workers have a bind before
 // their first tool call), else the JSON request in the first user message of the subagent transcript (a worker
