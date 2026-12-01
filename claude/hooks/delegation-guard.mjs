@@ -1,7 +1,7 @@
 // Delegation contract guard for the JSON requests defined in ~/.claude/agents/planner.md ('요청 형식' 절).
 //   PreToolUse(Agent): deny a launch of planner, researcher, worker or reviewer whose prompt is not one valid
 //     JSON request object (format check), a worker launch that is an explicit foreground launch
-//     (`run_in_background: false`) or that comes from inside a subagent (launch rules), a node that already
+//     (`run_in_background: false`) (launch rules), a node that already
 //     failed MAX_FAILS times since its last pass (retry limit), or a worker whose `writes` overlap a worker
 //     that is still running (write overlap). Add further launch checks to AGENT_CHECKS.
 //   PreToolUse(Edit|Write|MultiEdit|NotebookEdit): deny a worker's edit outside the `writes` of its request.
@@ -272,6 +272,7 @@ function denyOutput(reasons, withContractHint, hints = []) {
 // Rules on how a worker may be launched, independent of its request. Only an explicit foreground launch
 // is denied: the desktop app's Agent tool has no `run_in_background` key and runs every launch in the
 // background. Where a missing key does mean a foreground run, an interrupted launch is released only by TTL.
+// Nested delegation is not checked here: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1 in claude/settings.json env limits it.
 function launchRuleProblems(input, subagentType) {
   if (subagentType !== "worker") {
     return [];
@@ -280,9 +281,6 @@ function launchRuleProblems(input, subagentType) {
   const background = input.tool_input?.run_in_background;
   if (background === false || background === "false") {
     problems.push("worker를 포그라운드로 위임하지 않는다(`run_in_background: false` 금지). 병렬 충돌 검사가 백그라운드의 종료 기록에 의존한다.");
-  }
-  if (input.agent_id !== undefined && input.agent_id !== null) {
-    problems.push("서브에이전트는 worker를 하위 위임하지 않는다. 일을 더 나눠야 하면 보고에 적어 메인이 계획에 반영하게 한다.");
   }
   return problems;
 }

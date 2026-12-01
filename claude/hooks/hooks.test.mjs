@@ -358,7 +358,6 @@ describe("delegation-guard", () => {
 
   describe("launch rules", () => {
     const BACKGROUND_REASON = "run_in_background: false";
-    const NESTED_REASON = "하위 위임하지 않는다";
 
     it("denies a worker launch only when run_in_background is explicitly false", async () => {
       for (const [index, [name, value]] of [["true", true], ["the string true", "true"], ["undefined", undefined], ["null", null]].entries()) {
@@ -389,14 +388,8 @@ describe("delegation-guard", () => {
       }
     });
 
-    it("denies a worker launch made from inside a subagent, with or without a block", async () => {
-      for (const prompt of [requestPrompt(workerNode()), "no block"]) {
-        const result = run(launchInput("worker", prompt, { agent_id: "a1", agent_type: "worker" }));
-        assert.equal(verdictOf(result), "deny");
-        assert.ok(reasonOf(result).includes(NESTED_REASON), reasonOf(result));
-        assert.ok(reasonOf(result).includes("보고에 적어"), reasonOf(result));
-      }
-      assert.equal(verdictOf(run(launchInput("worker", requestPrompt(workerNode()), { agent_id: "a1", agent_type: "reviewer" }))), "deny");
+    it("passes the launch rules for a valid worker request made from inside a subagent", async () => {
+      assert.equal(run(launchInput("worker", requestPrompt(workerNode()), { agent_id: "a1", agent_type: "worker" })), null);
     });
 
     it("handles a researcher or reviewer launch from inside a subagent as before", async () => {
@@ -408,21 +401,21 @@ describe("delegation-guard", () => {
     });
 
     it("collects every reason in one deny", async () => {
-      const result = run(launchInput("worker", requestPrompt(workerNode()), { toolInput: { run_in_background: false }, agent_id: "a1", agent_type: "worker" }));
+      const result = run(launchInput("worker", requestPrompt(workerNode()), { toolInput: { run_in_background: false } }));
       assert.equal(verdictOf(result), "deny");
-      assert.ok(reasonOf(result).startsWith("위임을 거부한다:"), reasonOf(result));
-      assert.ok(reasonOf(result).includes(BACKGROUND_REASON) && reasonOf(result).includes(NESTED_REASON), reasonOf(result));
+      assert.ok(reasonOf(result).includes(BACKGROUND_REASON), reasonOf(result));
       assert.ok(!reasonOf(result).includes("planner.md"), reasonOf(result));
 
       const withFormat = run(launchInput("worker", "no block", { toolInput: { run_in_background: "false" }, agent_id: "a1", agent_type: "worker" }));
       const reason = reasonOf(withFormat);
-      assert.ok(reason.includes("올바른 JSON이 아니다") && reason.includes(BACKGROUND_REASON) && reason.includes(NESTED_REASON), reason);
+      assert.ok(reason.startsWith("위임을 거부한다:"), reason);
+      assert.ok(reason.includes("올바른 JSON이 아니다") && reason.includes(BACKGROUND_REASON), reason);
       assert.ok(reason.includes("'요청 형식' 절"), reason);
     });
 
     it("does not record a launch it denied", async () => {
       run(launchInput("worker", requestPrompt(workerNode()), { toolInput: { run_in_background: false }, tool_use_id: "t1" }));
-      run(launchInput("worker", requestPrompt(workerNode({ id: "n2" })), { agent_id: "a1", tool_use_id: "t2" }));
+      run(launchInput("worker", "no block", { tool_use_id: "t2" }));
       assert.deepEqual(readJsonl(sessionStatePath({ session_id: "s1" }, "delegation.jsonl", stateDir)), []);
     });
   });

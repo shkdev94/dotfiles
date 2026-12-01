@@ -76,7 +76,7 @@
 - 계획의 단계 순서대로 실행한다. 같은 단계의 노드는 한 메시지에서 병렬로 호출한다.
 - `writes`가 겹치는 노드와 `exclusive: true` 노드(설치·빌드·lock 파일 재생성·포매터 전체 실행·`nxr`·테스트 전체 실행·개발 서버처럼 공유 상태를 바꾸는 노드)는 다른 `worker` 노드와 병렬 실행하지 않는다. worktree 격리는 쓰지 않고 같은 작업 디렉터리를 공유한다. 커밋은 계획에 넣지 않고 모든 노드가 끝난 뒤 한 번 맡긴다.
 - `worker`는 백그라운드로 맡긴다. `run_in_background: false`(포그라운드)는 hook이 거부하고, 파라미터가 없는 환경에서는 기본값(백그라운드)을 쓴다. 완료는 알림으로 받는다.
-- `worker`는 하위 위임하지 않는다(Agent 도구 제외, 서브에이전트 안의 `worker` 위임은 hook이 거부). 더 나눌 일은 보고에 적게 하고 메인이 계획에 반영한다.
+- `worker`는 하위 위임하지 않는다(Agent 도구 제외, `claude/settings.json`의 env `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` 때문에 서브에이전트에는 Agent 도구가 노출되지 않는다). 더 나눌 일은 보고에 적게 하고 메인이 계획에 반영한다.
 - `writes`가 겹치는 `worker`는 hook이 병렬 위임을 막는다. 막히면 앞 노드 완료를 기다린다. `writes`를 바꾸려면 SendMessage로 재개하지 말고 새 위임을 한다(재개한 worker에는 첫 위임의 `writes`가 적용된다).
 - `reviewer` 노드는 검증 대상 노드가 속한 단계가 끝난 뒤 실행한다.
 - 계획 노드는 `nodes` 원소를 그대로 위임한다. 계획을 생략한 `worker`·`reviewer` 위임도 요청 JSON으로 하고 `plan`은 null로 둔다. 계획을 생략한 노드도 `id`를 세션 안에서 고유하게 쓴다.
