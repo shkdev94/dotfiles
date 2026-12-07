@@ -76,11 +76,6 @@ in
     force = true;
   };
 
-  xdg.configFile."ghostty" = {
-    source = create_symlink "${dotfiles}/ghostty";
-    force = true;
-  };
-
   xdg.configFile."mise/config.toml" = {
     source = create_symlink "${dotfiles}/mise/config.toml";
     force = true;
