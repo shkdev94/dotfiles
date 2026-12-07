@@ -79,7 +79,9 @@
             (browserUse pkgs)
             awscli2
             gh
-            pigz
+            yt-dlp
+            ffmpeg
+            deno
             # Docker: colima provides the Linux VM/daemon, the rest are CLI-side
             colima
             docker-client
@@ -175,6 +177,7 @@
               KakaoTalk = 869223134;
               CleanMyMac = 1339170533;
               Xcode = 497799835;
+              "Final Cut Pro" = 1631624924;
             };
           };
         };
