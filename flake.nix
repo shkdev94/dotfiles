@@ -108,6 +108,7 @@
             masApps = {
               KakaoTalk = 869223134;
               CleanMyMac = 1339170533;
+              Xcode = 497799835;
               "Final Cut Pro" = 1631624924;
             };
           };
