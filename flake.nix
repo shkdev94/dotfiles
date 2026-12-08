@@ -50,27 +50,12 @@
             yt-dlp
             ffmpeg
             deno
-            # Docker: colima provides the Linux VM/daemon, the rest are CLI-side
-            colima
-            docker-client
-            docker-compose
-            docker-buildx
           ];
 
           fonts.packages = [
             pkgs.nerd-fonts.hack
             pkgs.d2coding
           ];
-
-          # colima has no login item of its own, so start the VM at login
-          launchd.user.agents.colima = {
-            command = "${pkgs.colima}/bin/colima start";
-            serviceConfig = {
-              RunAtLoad = true;
-              StandardOutPath = "${config.users.users.sanghyeon.home}/Library/Logs/colima.log";
-              StandardErrorPath = "${config.users.users.sanghyeon.home}/Library/Logs/colima.log";
-            };
-          };
 
           nix.settings.experimental-features = "nix-command flakes";
 
@@ -116,6 +101,7 @@
               "logi-options+"
               "figma"
               "slack"
+              "orbstack"
             ];
 
             masApps = {
