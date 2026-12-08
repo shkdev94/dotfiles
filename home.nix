@@ -71,11 +71,6 @@ in
   };
   imports = [ { home.file = claudeSkillLinks; } ];
 
-  xdg.configFile."karabiner/karabiner.json" = {
-    source = create_symlink "${dotfiles}/karabiner.json";
-    force = true;
-  };
-
   xdg.configFile."mise/config.toml" = {
     source = create_symlink "${dotfiles}/mise/config.toml";
     force = true;

@@ -10,7 +10,6 @@ Apple Silicon(aarch64-darwin) macOS의 dotfiles를 **nix-darwin**, **home-manage
 - `flake.lock` — flake 입력의 버전 고정 파일
 - `home.nix` — 사용자 프로그램 설정과 dotfile 심볼릭 링크를 관리하는 home-manager 설정
 - `zshrc` — Zsh 설정(별칭, 환경 변수, mise 활성화)
-- `karabiner.json` — Karabiner Elements 설정
 - `mise/` — 전역 mise 런타임 버전 설정
 - `claude/` — Claude Code 설정, 전역 지침, 서브에이전트, hook, 스킬(`~/.claude/`에 연결)
 
