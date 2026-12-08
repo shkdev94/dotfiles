@@ -93,6 +93,7 @@
             ];
 
             casks = [
+              "claude"
               "claude-code"
               "google-chrome"
               "visual-studio-code"
