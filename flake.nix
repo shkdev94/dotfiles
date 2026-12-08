@@ -82,25 +82,6 @@
 
           system.primaryUser = "sanghyeon";
 
-          security.pam.services.sudo_local.touchIdAuth = true;
-
-          system.defaults = {
-            NSGlobalDomain.ApplePressAndHoldEnabled = false;
-            NSGlobalDomain."com.apple.sound.beep.volume" = 0.0;
-            NSGlobalDomain.AppleInterfaceStyle = "Dark";
-
-            finder.AppleShowAllFiles = true;
-            finder.AppleShowAllExtensions = true;
-
-            screencapture.location = "~/Pictures/Screenshots";
-
-            dock = {
-              autohide = true;
-              mru-spaces = false;
-              persistent-apps = [ ];
-            };
-          };
-
           nix-homebrew = {
             enable = true;
             user = "sanghyeon";
