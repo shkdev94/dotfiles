@@ -36,6 +36,71 @@
       configuration =
         { pkgs, config, ... }:
         {
+          # nixpkgs의 mise 2026.11.6은 native-tls로 빌드되어 TLS 1.3 서버에 연결하지 못한다
+          # (https://github.com/jdx/mise/issues/16409). 2026.12.2에서 고쳐졌으나(PR #16410)
+          # nixpkgs-unstable이 아직 따라오지 못해 공식 릴리스 바이너리로 대체한다.
+          # 지울 조건: nixpkgs의 mise가 2026.12.2 이상이 되면 이 overlay를 지운다
+          # (https://github.com/NixOS/nixpkgs/issues/597104).
+          nixpkgs.overlays = [
+            (final: prev: {
+              mise =
+                let
+                  version = "2026.12.5";
+                  completions = {
+                    zsh = prev.fetchurl {
+                      url = "https://raw.githubusercontent.com/jdx/mise/v${version}/completions/_mise";
+                      hash = "sha256-AECSKOEkqfZJlrIeTJWN+53HGpUjJjYc9wpnu9WfnIk=";
+                    };
+                    bash = prev.fetchurl {
+                      url = "https://raw.githubusercontent.com/jdx/mise/v${version}/completions/mise.bash";
+                      hash = "sha256-Nd76SL4M+98V11YxmpelnLv+1DApOX9aEKtCctqtfsw=";
+                    };
+                    fish = prev.fetchurl {
+                      url = "https://raw.githubusercontent.com/jdx/mise/v${version}/completions/mise.fish";
+                      hash = "sha256-bOWjfvIJl7RVZqvh/t2Y8Gs3DjzYs+xeA5pRztIunAg=";
+                    };
+                  };
+                in
+                prev.stdenvNoCC.mkDerivation {
+                  pname = "mise";
+                  inherit version;
+
+                  src = prev.fetchurl {
+                    url = "https://github.com/jdx/mise/releases/download/v${version}/mise-v${version}-macos-arm64.tar.gz";
+                    hash = "sha256-nO9E/p6llBpjdOGJzs/IBcABfd+HH+oTi7Dm9ljjl4o=";
+                  };
+
+                  sourceRoot = "mise";
+                  dontStrip = true;
+                  nativeBuildInputs = [ prev.installShellFiles ];
+                  # 릴리스 바이너리의 서명을 보존하려고 fixup(strip·patch)을 하지 않는다.
+                  dontFixup = true;
+
+                  installPhase = ''
+                    runHook preInstall
+                    install -Dm755 bin/mise "$out/bin/mise"
+                    install -Dm644 man/man1/mise.1 "$out/share/man/man1/mise.1"
+                    # completion은 릴리스 tarball에 없어 같은 태그의 소스 저장소 completions/ 파일을 쓴다(nixpkgs도 소스의 같은 파일을 설치한다).
+                    installShellCompletion \
+                      --zsh ${completions.zsh} \
+                      --bash ${completions.bash} \
+                      --fish ${completions.fish}
+                    # nixpkgs의 mise처럼 self-update를 끈다. 업데이트는 nix가 맡는다.
+                    mkdir -p "$out/lib/mise"
+                    touch "$out/lib/mise/.disable-self-update"
+                    runHook postInstall
+                  '';
+
+                  meta = {
+                    description = "Dev tools, env vars, and task runner (official release binary)";
+                    homepage = "https://mise.jdx.dev";
+                    platforms = [ "aarch64-darwin" ];
+                    mainProgram = "mise";
+                  };
+                };
+            })
+          ];
+
           environment.systemPackages = with pkgs; [
             vim
             ripgrep
