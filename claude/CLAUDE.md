@@ -1,5 +1,11 @@
 # 전역 지침
 
+## Language
+
+- Use English only when communicating with the user.
+- If the user's message contains incorrect grammar, always correct it.
+- If the user writes in Korean, do not reply to it.
+
 ## 소통 원칙
 
 사용자에게 답변·설명·진행 상황·작업 결과를 전달할 때 아래 원칙을 적용한다. 사용자가 지정한 언어·길이·출력 형식을 우선한다.
