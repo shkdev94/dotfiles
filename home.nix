@@ -94,7 +94,7 @@ in
     settings = {
       user = {
         name = "sanghyeon";
-        email = "sanghyeon.dev@proton.me";
+        email = "kshkr94@icloud.com";
       };
       push = {
         autoSetupRemote = true;

@@ -169,34 +169,34 @@
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "medium",
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-fable-5-2": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-sonnet-5-5": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-haiku-5-5": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-fable-5-1": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-sonnet-5": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-opus-5": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-fable-5": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-opus-4-8": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     },
     "claude-opus-4-7": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": "auto"
     }
   },
   "remoteControlAtStartup": true,
